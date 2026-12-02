@@ -2,10 +2,46 @@
 
 ## [Unreleased]
 
+### Added
+
+- Text fields take `substringIndex: true` in `collections create`, so
+  `substring` filter clauses in queries, `docs list` filters and `docs delete`
+  filters can name them; `"analyzers": []` with it makes a filter-only field.
+  Every collection, branch, tag and alias describe or list result returns the
+  setting, so an index map built from a describe result keeps it on
+  `collections update` and `branches update`. Before, the SDK dropped the key
+  from top-level text fields in both directions: such a field was created
+  without the substring index (a filter-only one was rejected), and an update
+  built from a read of a field with a substring index failed with HTTP 400.
+  Nested text fields inside `objectIndexConfigs` were already sent unchanged.
+
+### Changed
+
+- Docs and the bundled skill cover `substring` filter clauses and route to the
+  substring filter guide. Help and docs state that a substring index can be
+  enabled only when the collection is created, and that with a substring
+  filter a `docs list` page can hold fewer documents than `--size`, or none,
+  while `nextPageToken` is present; the next-page line and `--all` already
+  follow the token until it is absent.
+- The local list-file and delete-file input errors name `substring` beside
+  `queryString` and `bool` as filter clauses. Codes and exit codes are unchanged.
+
 ### Maintenance
 
 - Update the Homebrew formula to verified stable 0.6.0 and its release-commit
   lockfile.
+- Pin `@functional-systems/lambdadb` 0.16.0 (API contract 1.3.0 at docs commit
+  `a94d851ce9842551dc82a875ad662137b0069884`), which carries the substring
+  index setting. 0.15.1, also included, changes only `consistentRead: false`
+  handling, which this CLI never sends, and the Qdrant compatibility client,
+  which it does not use.
+- `lambdadb mcp` still launches MCP 0.7.0, whose LambdaDB SDK 0.15.0 drops
+  `substringIndex` on top-level text fields; its pin moves once an MCP release
+  on SDK 0.16.0 is published.
+- The live smoke creates a filter-only text field with a substring index, sends
+  it back through update, lists with case-sensitive and case-insensitive
+  substring filters, queries with a substring filter and deletes by a filter
+  with a substring clause.
 
 ## [0.6.0] - 2026-11-26
 

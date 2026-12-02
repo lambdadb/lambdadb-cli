@@ -136,6 +136,61 @@ Feature descriptions use native embedding and native reranking. The legacy
 `managedEmbedding` wire field and existing CLI behavior remain unchanged.
 The versioned contracts above retain their original source paths.
 
+## SDK 0.16.0 contract update (2026-12-02)
+
+The runtime and lockfile pin stable `@functional-systems/lambdadb@0.16.0`
+(integrity `sha512-c7EeKacGS3EPCsgbCmaQe4q+kONQxhEOe3Fcn/xPFmtF8G/AjJw6qy4ZfpKJvfOB+7uJ4K8TcamIPZFxY3s6vg==`),
+reviewed through its [changelog](https://github.com/lambdadb/lambdadb-typescript-client/blob/v0.16.0/CHANGELOG.md)
+for 0.15.1 and 0.16.0 and the `v0.15.0..v0.16.0` source diff; the installed
+`src/client.ts`, `src/models/indexconfigsunion.ts`,
+`src/models/operations/listdocs.ts` and `src/models/operations/deletedocs.ts`
+match the release tag. The SDK aligns with the public contract
+`reference/api/openapi.json` (`info.version` 1.3.0) in lambdadb/docs at commit
+`a94d851ce9842551dc82a875ad662137b0069884` (SHA-256
+`1b7956ef580757a5d1a69e8d8dcd5cbfb756524814449811062c8fa9b714e469`), synced from
+lambdadb/lambdadb `5a95f52378b18108e81f95829d7d36ec7694af00`, and the customer
+guide `guides/search/substring.mdx` at the same commit.
+
+- `IndexConfigsText.substringIndex` (boolean or null) builds the index that
+  `substring` filter clauses need; only collection creation can enable it. SDK
+  0.15.0 stripped the key from top-level text fields in both its request and
+  response schemas, so the CLI could neither create such a field nor send one
+  back from a describe result; nested `objectIndexConfigs` children, which the
+  SDK types as free-form, already passed through. The CLI keeps forwarding the
+  index map as JSON and validating it with the SDK serializers, so no code
+  change was needed: create, `collections update` and `branches update` now
+  send the key as supplied, every describe and list result returns it, and
+  human `describe` output prints it in `SETTINGS` like any other setting. A
+  non-boolean value fails the serializer before HTTP (exit 2, the existing
+  index-config message). The SDK still strips the key from top-level fields of
+  other types, so such a field is created without it instead of the server's
+  HTTP 400; the CLI does not add its own check for a server rule it otherwise
+  leaves to the SDK and server. The create-only rule, the rejection of a new
+  text field with `"analyzers": []` and no substring index, and the nested
+  field rules (object and vector fields reject `analyzers`, vector fields
+  reject `objectIndexConfigs`) stay server-owned; help and docs state the
+  create-only rule.
+- The `substring` clause `{ "substring": { "field", "value", "ignoreCase" } }`
+  is accepted in queries, list filters and delete filters. Queries and filters
+  stay free-form in the SDK and are forwarded unchanged; the CLI adds no clause
+  validation, query flag or DSL parsing. The local list-file and delete-file
+  input errors, which name the filter clauses, now name `substring` beside
+  `queryString` and `bool`.
+- With a substring filter, a list page can hold fewer documents than `size`, or
+  none, while `nextPageToken` is present. Every document paging path was
+  checked: `docs list --all` uses `docs.listPages`, which stops only when the
+  token is absent; a single page reports `N document(s); more pages available`
+  and prints the next-page command whenever a token is present, including for
+  zero documents. Help, docs and the skill now say that a short or empty page is
+  not the end of the list. The budgets and the new HTTP 400 messages are
+  server-owned and surface as API errors (exit 3).
+- 0.15.1 treats `consistentRead: false` as omitted in `docs.list`; the CLI sends
+  `consistentRead` only when `--consistent-read` is set, so nothing changes.
+  Its Qdrant compatibility changes do not apply here.
+
+The MCP mode launches its separately pinned package, MCP 0.7.0 on SDK 0.15.0,
+which still drops the key on top-level text fields until its own release.
+
 ## SDK 0.15.0 contract update (2026-11-26)
 
 The runtime and lockfile pin stable `@functional-systems/lambdadb@0.15.0`

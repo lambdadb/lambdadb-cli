@@ -69,6 +69,8 @@ test('explicit development-project CLI smoke with temporary collection cleanup',
   const indexFile = join(temp, 'index-config.json');
   const indexConfigs = {
     text: { type: 'text', analyzers: ['english', 'chinese'] }, category: { type: 'keyword' },
+    // A filter-only text field: no analyzers, a substring index that only creation can enable.
+    code: { type: 'text', analyzers: [], substringIndex: true },
     ...Object.fromEntries(Object.values(Analyzer).map(analyzer => [`preset_${analyzer}`, { type: 'text', analyzers: [analyzer] }])),
   };
   assert.equal(Object.values(Analyzer).length, 49);
@@ -91,10 +93,10 @@ test('explicit development-project CLI smoke with temporary collection cleanup',
   const roundTripFile = join(temp, 'index-config-described.json');
   await writeFile(roundTripFile, JSON.stringify(described.collection.indexConfigs));
   assert.equal(success(await run(['collections', 'update', '--collection', collection, '--index-config', roundTripFile]), 'id round trip').state, 'updated');
-  progress('All 49 fixed analyzer presets accepted and metadata verified; described metadata with the server-managed id was sent back unchanged. Language-specific search quality is not measured.');
+  progress('All 49 fixed analyzer presets and a filter-only substring field accepted and metadata verified; described metadata with the server-managed id and the substring index was sent back unchanged. Language-specific search quality is not measured.');
   const rows = [
-    { id: 'large-1', text: 'serverless smoke', category: 'database', payload: 'a'.repeat(3 * 1024 * 1024) },
-    { id: 'large-2', text: 'serverless smoke', category: 'database', payload: 'b'.repeat(3 * 1024 * 1024) },
+    { id: 'large-1', text: 'serverless smoke', category: 'database', code: 'Order #A-1024', payload: 'a'.repeat(3 * 1024 * 1024) },
+    { id: 'large-2', text: 'serverless smoke', category: 'database', code: 'order #a-2048', payload: 'b'.repeat(3 * 1024 * 1024) },
   ];
   const input = join(temp, 'documents.jsonl');
   await writeFile(input, rows.map(row => JSON.stringify(row)).join('\n') + '\n');
@@ -170,6 +172,18 @@ test('explicit development-project CLI smoke with temporary collection cleanup',
   const filtered = success(await run(['docs', 'list', '--collection', collection, '--ref', 'branch:main', '--file', filterFile]), 'list filter');
   assert.deepEqual(filtered.docs.map(hit => hit.doc.id).sort(), ['large-1', 'large-2']);
   assert.equal(success(await run(['docs', 'list', '--collection', collection, '--ref', 'branch:main', '--size', '1']), 'list GET route').docs.length, 1);
+  // A substring filter matches the stored text exactly, case-sensitively unless ignoreCase is set.
+  for (const [substring, ids] of [[{ field: 'code', value: 'Order #A' }, ['large-1']], [{ field: 'code', value: 'order #a', ignoreCase: true }, ['large-1', 'large-2']]]) {
+    const substringFile = join(temp, 'list-substring.json');
+    await writeFile(substringFile, JSON.stringify({ filter: { substring }, fields: { include: ['id'] } }));
+    const listed = success(await run(['docs', 'list', '--collection', collection, '--ref', 'branch:main', '--size', '1', '--all', '--file', substringFile]), 'substring list');
+    assert.deepEqual(listed.docs.map(hit => hit.doc.id).sort(), ids);
+  }
+  const substringQuery = join(temp, 'query-substring.json');
+  await writeFile(substringQuery, JSON.stringify({ size: 10, fields: { include: ['id'] }, query: { bool: [
+    { substring: { field: 'code', value: '#A-1024' }, occur: 'filter' }, { queryString: { query: 'category:database' }, occur: 'filter' },
+  ] } }));
+  assert.deepEqual(success(await run(['query', '--collection', collection, '--ref', 'branch:main', '--file', substringQuery]), 'substring query').docs.map(hit => hit.doc.id), ['large-1']);
   // Ascending category, then ascending ID, differs from the default ID order (bulk-1 first); each page repeats the size and file.
   const sortFile = join(temp, 'list-sort.json');
   await writeFile(sortFile, JSON.stringify({ sort: [{ category: 'asc' }], fields: { include: ['id', 'category'] } }));
@@ -179,7 +193,7 @@ test('explicit development-project CLI smoke with temporary collection cleanup',
   assert.deepEqual([...sortedFirst.docs, ...sortedSecond.docs].map(hit => hit.doc.id), ['large-1', 'large-2', 'bulk-1']);
   const changed = await run(['docs', 'list', '--collection', collection, '--ref', 'branch:main', '--size', '1', '--file', sortFile, '--page-token', sortedFirst.nextPageToken]);
   assert.deepEqual([changed.code, changed.result.error?.httpStatus], [3, 400], 'A page token reused with another size must be rejected.');
-  progress('Document listing verified: paging with a token, --all, extended filter/fields selectors, the plain route, sort across pages and a token bound to its size.');
+  progress('Document listing verified: paging with a token, --all, extended filter/fields selectors, case-sensitive and ignoreCase substring filters, a substring query filter, the plain route, sort across pages and a token bound to its size.');
 
   const branch = success(await run(['branches', 'create', '--collection', collection, '--branch', 'smoke-branch']), 'branch create');
   assert.equal(branch.state, 'created');
@@ -295,7 +309,9 @@ test('explicit development-project CLI smoke with temporary collection cleanup',
   await waitForFetch(['docs', 'fetch', '--collection', collection, '--ref', 'branch:main', '--ids', 'bulk-1', '--consistent-read'],
     data => isDeepStrictEqual(data.missingIds, ['bulk-1']), 'delete by id');
   const deleteFilter = join(temp, 'delete-filter.json');
-  await writeFile(deleteFilter, JSON.stringify({ filter: { queryString: { query: 'category:database' } } }));
+  await writeFile(deleteFilter, JSON.stringify({ filter: { bool: [
+    { queryString: { query: 'category:database' }, occur: 'filter' }, { substring: { field: 'code', value: 'rder #', ignoreCase: true }, occur: 'filter' },
+  ] } }));
   assert.equal(success(await run(['docs', 'delete', '--collection', collection, '--branch', 'main', '--file', deleteFilter]), 'delete by filter').state, 'accepted');
   await waitForFetch(['docs', 'fetch', '--collection', collection, '--ref', 'branch:main', '--ids', 'large-1', 'large-2', '--consistent-read'],
     data => isDeepStrictEqual(data.missingIds, ['large-1', 'large-2']), 'delete by filter');
@@ -386,5 +402,5 @@ test('explicit development-project CLI smoke with temporary collection cleanup',
     }
     progress(`Native embedding ${variant}: create/update, actual embeddings, ordinary and queryInputs retrieval, Bayesian budgets, default/explicit rerank and ${invalid.length} HTTP 400 rejections passed.`);
   }
-  t.diagnostic('Doctor, collection settings, all 49 analyzer preset metadata, id round trip, ordinary/bulk acceptance, committed query/fetch including the 1000 limits, facets, document listing, branch/tag/alias lifecycle, partial update and deletes under consistent reads, native reranking default/null/custom/Cohere, OpenAI/legacy/Cohere native embeddings and CLI collection deletion passed. This is a bounded development sample, not a production readiness or search-quality guarantee.');
+  t.diagnostic('Doctor, collection settings, all 49 analyzer preset metadata, id round trip, ordinary/bulk acceptance, committed query/fetch including the 1000 limits, facets, document listing, substring filters, branch/tag/alias lifecycle, partial update and deletes under consistent reads, native reranking default/null/custom/Cohere, OpenAI/legacy/Cohere native embeddings and CLI collection deletion passed. This is a bounded development sample, not a production readiness or search-quality guarantee.');
 });

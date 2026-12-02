@@ -465,6 +465,48 @@ test('index field descriptions pass through create, update and describe, includi
   assert.match(updateHelp.stdout, /except for their description \("" clears it; null or omission keeps it\)/);
 });
 
+test('substring index settings pass through create, describe and an update built from describe', async t => {
+  const config = {
+    body: { type: 'text', analyzers: [], substringIndex: true },
+    subject: { type: 'text', analyzers: ['english'], substringIndex: false },
+    metadata: { type: 'object', objectIndexConfigs: { note: { type: 'text', substringIndex: true } } },
+  };
+  const f = await fixture(t, (req, send) => {
+    if (req.url.pathname.endsWith('/branches/main')) return send(200, { branch: { ...branchDetails, name: 'main', indexConfigs: req.body.indexConfigs } });
+    return send(req.method === 'POST' ? 201 : 200, { collection: { ...metadata, indexConfigs: req.body?.indexConfigs ?? config } });
+  });
+  let r = await f.run(['collections', 'create', '--collection', 'demo-docs', '--index-config', await f.file('substring.json', config), '--json']);
+  assert.equal(r.code, 0, r.stdout);
+  // SDK 0.15.0 dropped substringIndex on top-level text fields; the server then rejected the filter-only field.
+  assert.deepEqual(f.requests.at(-1).body.indexConfigs, config);
+  r = await f.run(['collections', 'describe', '--collection', 'demo-docs', '--json']);
+  assert.deepEqual(r.json.data.collection.indexConfigs, config);
+  const described = await f.file('described.json', r.json.data.collection.indexConfigs);
+  for (const args of [['collections', 'update', '--collection', 'demo-docs'], ['branches', 'update', '--collection', 'demo-docs', '--branch', 'main']]) {
+    r = await f.run([...args, '--index-config', described, '--json']);
+    assert.equal(r.code, 0, `${args[0]}: ${r.stdout}`);
+    assert.deepEqual(f.requests.at(-1).body, { indexConfigs: config }, args[0]);
+  }
+  const human = await f.run(['collections', 'describe', '--collection', 'demo-docs']);
+  assert.ok(human.stdout.endsWith([
+    '  FIELD          INDEX   SETTINGS                                       DESCRIPTION',
+    '  body           text    analyzers: [], substringIndex: true',
+    '  subject        text    analyzers: ["english"], substringIndex: false',
+    '  metadata       object',
+    '  metadata.note  text    substringIndex: true', '',
+  ].join('\n')), human.stdout);
+
+  const requests = f.requests.length;
+  r = await f.run(['collections', 'create', '--collection', 'demo-docs', '--index-config', await f.file('bad.json', { body: { type: 'text', substringIndex: 'yes' } }), '--json']);
+  assert.deepEqual([r.code, r.json.error.code], [2, 'INPUT_ERROR']);
+  assert.match(r.json.error.message, /^Invalid index configuration\./);
+  assert.equal(f.requests.length, requests);
+  assert.match((await f.run(['collections', 'create', '--help'])).stdout, /substringIndex:true\s+for\s+substring\s+filters,\s+only\s+here\s+at\s+creation/);
+  for (const args of [['collections', 'update'], ['branches', 'update']]) {
+    assert.match((await f.run([...args, '--help'])).stdout, /substringIndex can be enabled only when the collection is created/, args[0]);
+  }
+});
+
 test('null query size uses the public default and consistentRead reaches the API from the file or the flag', async t => {
   const f = await fixture(t, (_r, send) => send(200, { took: 1, total: 0, isDocsInline: true, docs: [] }));
   let r = await f.run(['query', '--collection', 'demo-docs', '--ref', 'branch:main', '--file', await f.file('query.json', { query: {}, size: null, consistentRead: true }), '--json']);
@@ -1629,8 +1671,8 @@ test('docs list sends sort and consistent reads on the extended route, repeats e
     [['--ref', 'tag:release-one', '--consistent-read'], 'Consistent reads need branch:NAME or an alias that targets a branch; tag reads already include the writes the tag captured.'],
     [['--ref', 'tag:release-one', '--consistent-read', '--file', 'unread.json'], 'Consistent reads need branch:NAME or an alias that targets a branch; tag reads already include the writes the tag captured.'],
     [['--ref', 'branch:main', '--file', await f.file('sort-empty.json', { sort: [] })], 'List sort must not be empty. Omit sort, or set it to null, for ascending document ID order.'],
-    [['--ref', 'branch:main', '--file', await f.file('sort-direction.json', { sort: [{ category: 'up' }] })], 'Invalid list request. filter takes the query DSL (queryString or bool), partitionFilter a partition selection, fields an include/exclude selector and sort an array of {"FIELD": "asc" or "desc"} objects.'],
-    [['--ref', 'branch:main', '--file', await f.file('sort-string.json', { sort: 'category' })], 'Invalid list request. filter takes the query DSL (queryString or bool), partitionFilter a partition selection, fields an include/exclude selector and sort an array of {"FIELD": "asc" or "desc"} objects.'],
+    [['--ref', 'branch:main', '--file', await f.file('sort-direction.json', { sort: [{ category: 'up' }] })], 'Invalid list request. filter takes the query DSL (queryString, substring or bool), partitionFilter a partition selection, fields an include/exclude selector and sort an array of {"FIELD": "asc" or "desc"} objects.'],
+    [['--ref', 'branch:main', '--file', await f.file('sort-string.json', { sort: 'category' })], 'Invalid list request. filter takes the query DSL (queryString, substring or bool), partitionFilter a partition selection, fields an include/exclude selector and sort an array of {"FIELD": "asc" or "desc"} objects.'],
     [['--ref', 'branch:main', '--file', await f.file('consistent-in-file.json', { consistentRead: true })], 'List file accepts only filter, partitionFilter, fields and sort; use --size, --page-token, --include-vectors, --consistent-read and --ref for the rest. Unknown: consistentRead.'],
   ]) {
     r = await f.run(['docs', 'list', ...args, ...base]);
@@ -1728,9 +1770,9 @@ test('docs delete requires exactly one selector, forwards ids or filter with the
     [['docs', 'delete', '--file', await f.file('partition-only.json', { partitionFilter: { field: 'tenant', in: ['acme'] } })], selectors],
     [['docs', 'delete', '--file', await f.file('other-branch.json', { ids: ['doc-1'], branch: 'other' })], 'File branch conflicts with --branch. Use the same explicit branch in both.'],
     [['docs', 'delete', '--file', await f.file('unknown.json', { ids: ['doc-1'], size: 1 })], 'Delete file accepts ids or filter, partitionFilter and branch. Unknown: size.'],
-    [['docs', 'delete', '--file', await f.file('empty-ids.json', { ids: [] })], 'Invalid delete request. ids must be a nonempty string array and filter must use the query DSL (queryString or bool).'],
-    [['docs', 'delete', '--file', await f.file('blank-id.json', { ids: ['doc-1', ''] })], 'Invalid delete request. ids must be a nonempty string array and filter must use the query DSL (queryString or bool).'],
-    [['docs', 'delete', '--file', await f.file('bad-filter.json', { filter: 'category:x' })], 'Invalid delete request. ids must be a nonempty string array and filter must use the query DSL (queryString or bool).'],
+    [['docs', 'delete', '--file', await f.file('empty-ids.json', { ids: [] })], 'Invalid delete request. ids must be a nonempty string array and filter must use the query DSL (queryString, substring or bool).'],
+    [['docs', 'delete', '--file', await f.file('blank-id.json', { ids: ['doc-1', ''] })], 'Invalid delete request. ids must be a nonempty string array and filter must use the query DSL (queryString, substring or bool).'],
+    [['docs', 'delete', '--file', await f.file('bad-filter.json', { filter: 'category:x' })], 'Invalid delete request. ids must be a nonempty string array and filter must use the query DSL (queryString, substring or bool).'],
     [['docs', 'delete', '--ids', ''], 'Delete IDs must be nonempty strings.'],
   ]) {
     r = await f.run([...args, ...base]);
@@ -1758,6 +1800,40 @@ test('docs delete requires exactly one selector, forwards ids or filter with the
     assert.equal(r.json.data?.state, code === 5 ? 'unknown' : undefined);
     assert.equal(g.requests.length, 1, 'deletes are never retried');
   }
+});
+
+test('substring filters reach list, query and delete unchanged, and a short or empty list page with a token is not the end', async t => {
+  const substring = { substring: { field: 'body', value: 'Order #A-1024', ignoreCase: true } };
+  // The first page ends early with no documents; the second holds the match and ends the list.
+  const f = await fixture(t, (r, send) => {
+    if (r.url.pathname.endsWith('/docs/delete')) return send(202, { message: 'Delete request is accepted' });
+    if (r.url.pathname.endsWith('/query')) return send(200, { took: 1, total: 1, isDocsInline: true, docs: [{ collection: 'demo-docs', doc: { id: 'doc-1' }, score: 0 }] });
+    return send(200, r.body.pageToken === 'second'
+      ? { total: 1, isDocsInline: true, docs: [{ collection: 'demo-docs', doc: { id: 'doc-1' } }] }
+      : { total: 0, isDocsInline: true, docs: [], nextPageToken: 'second' });
+  });
+  const list = await f.file('substring-list.json', { filter: substring });
+  const base = ['--collection', 'demo-docs', '--ref', 'branch:main', '--file', list];
+  let r = await f.run(['docs', 'list', ...base, '--json']);
+  assert.equal(r.code, 0, r.stdout);
+  assert.deepEqual(f.requests.at(-1).body, { size: 20, includeVectors: false, filter: substring, ref: { kind: 'branch', name: 'main' } });
+  assert.deepEqual(r.json.data, { total: 0, isDocsInline: true, docs: [], nextPageToken: 'second' });
+  const human = await f.run(['docs', 'list', ...base]);
+  assert.equal(human.code, 0, human.stderr);
+  assert.ok(human.stdout.endsWith(`\n0 document(s); more pages available.\n\nNext page: lambdadb docs list --collection demo-docs --ref branch:main --file ${list} --page-token second\n`), human.stdout);
+  const before = f.requests.length;
+  r = await f.run(['docs', 'list', ...base, '--all', '--json']);
+  assert.deepEqual(r.json.data.docs.map(item => item.doc.id), ['doc-1']);
+  assert.deepEqual(f.requests.slice(before).map(request => request.body.pageToken), [undefined, 'second']);
+  assert.match((await f.run(['docs', 'list', '--help'])).stdout, /With a substring filter, a page can hold fewer documents than --size, or none, while nextPageToken is present; follow the token until it is absent\./);
+
+  const query = { size: 10, query: { bool: [{ ...substring, occur: 'filter' }, { queryString: { query: 'status:open' }, occur: 'filter' }] } };
+  r = await f.run(['query', '--collection', 'demo-docs', '--ref', 'branch:main', '--file', await f.file('substring-query.json', query), '--json']);
+  assert.equal(r.code, 0, r.stdout);
+  assert.deepEqual(f.requests.at(-1).body.query, query.query);
+  r = await f.run(['docs', 'delete', '--collection', 'demo-docs', '--branch', 'main', '--file', await f.file('substring-delete.json', { filter: substring }), '--json']);
+  assert.equal(r.code, 0, r.stdout);
+  assert.deepEqual(f.requests.at(-1).body, { filter: substring, branch: 'main' });
 });
 
 test('collection create and update forward description, metadata tags, partitioning and retention; update needs one change', async t => {

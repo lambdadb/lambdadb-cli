@@ -34,7 +34,7 @@ test('the skill routes query tasks to agent-readable docs pages and ships parsea
   const skill = await readFile(skillUrl, 'utf8');
   const rows = skill.split('\n').filter(line => /^\| .* \| https:\/\/docs\.lambdadb\.ai\/\S+\.md \|$/.test(line));
   assert.ok(rows.length >= 10, `routing table rows: ${rows.length}`);
-  for (const page of ['search-overview', 'query-string', 'boolean', 'vector', 'sparse-vector', 'hybrid', 'native-reranking', 'facets', 'limits']) {
+  for (const page of ['search-overview', 'query-string', 'boolean', 'vector', 'sparse-vector', 'hybrid', 'native-reranking', 'facets', 'substring', 'limits']) {
     assert.ok(rows.some(row => row.includes(`/guides/search/${page}.md |`)), page);
   }
   assert.ok(rows.some(row => row.includes('/guides/collections/native-embeddings.md |')));
