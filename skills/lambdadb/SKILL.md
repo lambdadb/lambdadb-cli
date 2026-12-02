@@ -1,6 +1,6 @@
 ---
 name: lambdadb
-description: Work with a LambdaDB project through the LambdaDB CLI or MCP server. Use for inspecting and searching collections, query request JSON (queryString, bool, knn, sparse vector, hybrid fusion, reranking, facets), listing and fetching documents, consistent reads after writes, CLI/MCP error recovery, and, when the user asks, creating, updating or deleting collections, importing, updating or deleting documents, and managing branches, tags and aliases.
+description: Work with a LambdaDB project through the LambdaDB CLI or MCP server. Use for inspecting and searching collections, query request JSON (queryString, bool, knn, sparse vector, hybrid fusion, reranking, facets, substring filters), listing and fetching documents, consistent reads after writes, CLI/MCP error recovery, and, when the user asks, creating, updating or deleting collections, importing, updating or deleting documents, and managing branches, tags and aliases.
 ---
 
 # LambdaDB
@@ -56,12 +56,16 @@ branches, tags and aliases. A CLI result with `nextPageToken` is one page; add
    document fields under `doc`, so the example ID is `docs[0].doc.id`. Keep
    scores and response metadata separate from document fields. To continue a
    document list, repeat the same command, with the same `--size`, `--file` and
-   flags, plus `--page-token`; a changed condition is HTTP 400.
+   flags, plus `--page-token`; a changed condition is HTTP 400. A page can
+   hold fewer documents than `--size`, or none, while `nextPageToken` is
+   present (a `substring` filter ends pages early); it is not the end of the
+   list until the token is absent.
 4. Build the query from the actual index types and observed document structure:
-   analyzed `text`, literal `keyword`, or an existing vector field. Do not invent
-   vector dimensions, embedding providers, field names or server capabilities.
-   Try a narrow lexical query before hybrid search or reranking when that answers
-   the task.
+   analyzed `text`, literal `keyword`, or an existing vector field; a `text`
+   field with `substringIndex: true` also takes exact `substring` filters. Do
+   not invent vector dimensions, embedding providers, field names or server
+   capabilities. Try a narrow lexical query before hybrid search or reranking
+   when that answers the task.
 
 ## Write queries from the LambdaDB contract
 
@@ -85,6 +89,7 @@ retrying it unchanged.
 | Native reranking (`rerank`), final scores and fallbacks | https://docs.lambdadb.ai/guides/search/native-reranking.md |
 | Sorting | https://docs.lambdadb.ai/guides/search/sort.md |
 | Keyword facets and `size: 0` counts | https://docs.lambdadb.ai/guides/search/facets.md |
+| Exact `substring` filters in queries, list and delete filters, and the `substringIndex` they need | https://docs.lambdadb.ai/guides/search/substring.md |
 | Query limits and large results | https://docs.lambdadb.ai/guides/search/limits.md |
 
 The same rule applies to collections, refs and writes, which the CLI

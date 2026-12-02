@@ -122,6 +122,25 @@ afterwards. Use `docs delete` to remove only some documents. Described `indexCon
 `{"type":"keyword"}`. An index map may send it back unchanged or omit it; the
 server rejects any other `id` configuration.
 
+A `text` field, at the top level or inside an object, takes
+`substringIndex: true` so that [`substring` filters](https://docs.lambdadb.ai/guides/search/substring.md)
+can name it, for example
+`{"body":{"type":"text","analyzers":[],"substringIndex":true}}`. Only
+`collections create` can enable it: the server rejects (HTTP 400) a change of
+the setting on an existing field and a new field that sets it to `true` in
+`branches update` or `collections update`. `false`, `null` and omission all
+leave it off. A new text field with `"analyzers": []` is rejected unless it
+sets `substringIndex: true`, which indexes it for substring filters only.
+Described `indexConfigs` return the setting, so an index map built from
+`collections describe` or `branches describe` sends it back unchanged, and
+human `describe` output shows it under `SETTINGS`. The server validates the
+nested fields of an `objectIndexConfigs` map by the rules of their own type:
+it rejects `substringIndex` on a nested field that is not `text`, `analyzers`
+on nested object and vector fields and `objectIndexConfigs` on nested vector
+fields. At the top level, the SDK drops a setting the field's type does not
+take, such as `substringIndex` on a `keyword` field, before the request, so
+the field is created without it instead of being rejected.
+
 Vector `dimensions` must be integers from 64 to 4096, and `similarity` must be
 `cosine` or `euclidean`. The CLI rejects other values, including the removed
 `dot_product` and `max_inner_product`, before a request. A describe or list
@@ -332,14 +351,19 @@ same result fields, counts and exit codes as import; the serialized batch cap
 is 4,000,000 bytes.
 
 `docs delete` takes exactly one selector: `--ids` on the command line, or a
-`--file` JSON object with `ids` or `filter` (the query DSL, for example
-`{"filter":{"queryString":{"query":"category:draft"}}}`) and an optional
+`--file` JSON object with `ids` or `filter` (the query DSL: `queryString`,
+`substring` or a `bool` of them, for example
+`{"filter":{"queryString":{"query":"category:draft"}}}` or
+`{"filter":{"substring":{"field":"body","value":"[test-fixture]"}}}`) and an optional
 `partitionFilter`, which only narrows the selector. A file `branch` must match
 `--branch`. `{"filter":{"queryString":{"query":"*:*"}}}` deletes every document
 on the branch while keeping the collection. Deletion runs without
 confirmation; preview a filter with `docs list --file` using the same `filter`
 first. The response is an acceptance (`state: "accepted"`); read the branch back
-with `--consistent-read` to see the result before indexing completes.
+with `--consistent-read` to see the result before indexing completes. Until a
+substring delete is indexed, reads that include pending writes also check the
+documents it can remove, so after a broad one they can fail with the substring
+verification error (HTTP 400) until indexing catches up.
 
 ### Branches, tags and aliases
 
@@ -444,13 +468,18 @@ lambdadb docs fetch --collection cli-demo-docs --ref branch:main --ids doc-1 --c
 order unless the file sets `sort`. One page is the default; `--size` accepts
 1–100, pages can hold fewer documents than requested because the server bounds
 payload size, and `nextPageToken` is an opaque position in the requested order,
-not a snapshot pin. A branch lists its published snapshot, and
+not a snapshot pin. With a `substring` filter, a page can also hold fewer
+documents, or none, while `nextPageToken` is present: the server ends the page
+early when checking candidates reaches its budget. A short or empty page is
+not the end of the list; continue until the token is absent, as `--all` and
+the next-page line of human output do. A branch lists its published snapshot, and
 `--consistent-read` adds its pending writes (a branch or an alias that targets
 one; `tag:NAME` is rejected before any request). A tag, or an alias that targets
 one, also lists the writes the tag captured. A read that includes pending writes
 can return HTTP 429 when they are large.
 
-An optional `--file` holds `filter` (the query DSL), `partitionFilter`,
+An optional `--file` holds `filter` (the query DSL: `queryString`,
+`substring` or a `bool` of them), `partitionFilter`,
 `fields` and `sort`, an array of one to four objects that each map one field to
 `"asc"` or `"desc"`, for example `{"sort":[{"category":"asc"}]}`
 (`examples/list-sort.json`); ties are broken by ascending document ID. An empty
@@ -517,7 +546,7 @@ indexes, partial updates, segment merges and old Tags do not gain support from
 this SDK update. If migration is needed, deliberately create a new Collection and
 reinsert the source data; the CLI performs no automatic migration.
 
-This source pins SDK 0.15.0. Existing CLI installations keep their packaged SDK
+This source pins SDK 0.16.0. Existing CLI installations keep their packaged SDK
 until a new CLI version is published and installed.
 
 ## Output, deadlines and exit codes

@@ -244,7 +244,7 @@ lambdadb --help
 
 ### Run checks
 
-This CLI uses `@functional-systems/lambdadb@0.11.0` for authentication, HTTP,
+This CLI uses `@functional-systems/lambdadb@0.16.0` for authentication, HTTP,
 read retries, pagination, bulk transfers and large response downloads.
 
 ```sh

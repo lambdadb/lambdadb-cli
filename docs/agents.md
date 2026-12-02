@@ -115,7 +115,10 @@ includes pending writes.
 
 Agent settings launch `npx -y @functional-systems/lambdadb-cli@<installed-version> mcp`,
 which runs the exact stable `@functional-systems/lambdadb-mcp@0.7.0` stdio package
-(LambdaDB SDK 0.15.0).
+(LambdaDB SDK 0.15.0). That SDK drops `substringIndex` from top-level text
+fields in both directions, so MCP describe results do not show a substring
+index and an index update built from them is rejected; use the CLI for those
+fields until the MCP pin moves to a release on SDK 0.16.0.
 No npx cache path is saved. The exact CLI version must be published before an
 agent can fetch it; a source checkout/unpublished tarball alone does not provide
 that registry version. Node/npm and `npx` must be on the agent's PATH; first launch

@@ -128,7 +128,7 @@ export function listSelectors(body: Record<string, unknown>): ListSelectors {
   // The server rejects an empty sort with HTTP 400; the default order is requested by omitting it.
   if (Array.isArray(body.sort) && body.sort.length === 0) throw new InputError('List sort must not be empty. Omit sort, or set it to null, for ascending document ID order.');
   try { listDocsExtendedRequestBodyToJSON(body as ListSelectors); }
-  catch { throw new InputError('Invalid list request. filter takes the query DSL (queryString or bool), partitionFilter a partition selection, fields an include/exclude selector and sort an array of {"FIELD": "asc" or "desc"} objects.'); }
+  catch { throw new InputError('Invalid list request. filter takes the query DSL (queryString, substring or bool), partitionFilter a partition selection, fields an include/exclude selector and sort an array of {"FIELD": "asc" or "desc"} objects.'); }
   return body as ListSelectors;
 }
 
@@ -151,7 +151,7 @@ export function deleteInput(ids: string[] | undefined, body: Record<string, unkn
     if (body.branch !== undefined && body.branch !== branch) throw new InputError('File branch conflicts with --branch. Use the same explicit branch in both.');
     if ((body.ids === undefined) === (body.filter === undefined)) throw new InputError(selectors);
   }
-  const invalid = new InputError('Invalid delete request. ids must be a nonempty string array and filter must use the query DSL (queryString or bool).');
+  const invalid = new InputError('Invalid delete request. ids must be a nonempty string array and filter must use the query DSL (queryString, substring or bool).');
   // The SDK schema accepts an empty id list, which would be a selector that selects nothing.
   if (input.ids !== undefined && (!Array.isArray(input.ids) || input.ids.length === 0 || input.ids.some(id => typeof id !== 'string' || !id))) throw invalid;
   try { deleteDocsRequestBodyToJSON(input as DeleteDocsInput); }

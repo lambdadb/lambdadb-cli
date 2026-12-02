@@ -22,6 +22,7 @@ const bundledSkills = new Set([
   'ea2ae1f08e78fcd325629c99f400bc3e86d83d32cbd5c4940ed22e66ccdf986d',
   '4e464904fab0b23aeed76aa8c933997557887ac973857b5d575668455239cdc6',
   'a669e51a03de65a124d915f12af115b2d1bc6fe2590b56ce00f0ef8df93c9216',
+  '19c82cd742af5a533eb62966309223521db409def5f7c19d5e09acd0bebf5f1c',
 ]);
 
 // references/usage.md shipped with 0.1.7 and earlier; the skill is a single file now.
