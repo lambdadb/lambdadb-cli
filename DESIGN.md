@@ -188,8 +188,11 @@ guide `guides/search/substring.mdx` at the same commit.
   `consistentRead` only when `--consistent-read` is set, so nothing changes.
   Its Qdrant compatibility changes do not apply here.
 
-The MCP mode launches its separately pinned package, MCP 0.7.0 on SDK 0.15.0,
-which still drops the key on top-level text fields until its own release.
+The MCP mode launches its separately pinned package, MCP 0.8.0 on the same SDK
+0.16.0 and contract. It keeps `substringIndex` in collection creation and
+reads, and its tool descriptions cover the `substring` clause and short list
+pages; its tool names and count are unchanged, so the bundled skill needs no
+change.
 
 ## SDK 0.15.0 contract update (2026-11-26)
 
