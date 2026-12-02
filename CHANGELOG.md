@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Maintenance
+
+- Update the Homebrew formula to verified stable 0.7.0 and its release-commit
+  lockfile.
+
 ## [0.7.0] - 2026-12-02
 
 ### Added
