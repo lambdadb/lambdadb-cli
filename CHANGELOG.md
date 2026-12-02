@@ -35,9 +35,11 @@
   index setting. 0.15.1, also included, changes only `consistentRead: false`
   handling, which this CLI never sends, and the Qdrant compatibility client,
   which it does not use.
-- `lambdadb mcp` still launches MCP 0.7.0, whose LambdaDB SDK 0.15.0 drops
-  `substringIndex` on top-level text fields; its pin moves once an MCP release
-  on SDK 0.16.0 is published.
+- `lambdadb mcp` launches MCP 0.8.0 (LambdaDB SDK 0.16.0), which keeps
+  `substringIndex` in collection creation and in collection, branch, tag and
+  alias reads, and whose tool descriptions cover the `substring` clause, the
+  creation-only rule and list pages that end early while `nextPageToken` is
+  present. Tool names and the tool count are unchanged.
 - The live smoke creates a filter-only text field with a substring index, sends
   it back through update, lists with case-sensitive and case-insensitive
   substring filters, queries with a substring filter and deletes by a filter
