@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-25
+
 ### Added
 
 - Query files take `includeSubqueryScores: true` with a top-level hybrid query
