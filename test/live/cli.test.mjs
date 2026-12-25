@@ -355,20 +355,25 @@ test('explicit development-project CLI smoke with temporary collection cleanup',
       if (response.code === 3 && [404, 409, 503].includes(response.result.error?.httpStatus)) return false;
       return success(response, 'native Bayesian visibility').docs.length === 3;
     } }), 'Native documents did not become visible within 120 seconds.');
-    const baseline = success(await nativeQuery(body), 'native Bayesian');
+    const baseline = success(await nativeQuery({ ...body, includeSubqueryScores: true }), 'native Bayesian');
     assert.ok(nativeRows.every(row => baseline.docs.some(hit => isDeepStrictEqual(hit.doc, row))));
     assert.ok(baseline.docs.every(hit => Number.isFinite(hit.score)));
+    // Entries follow the subquery order: the recipe is not a text candidate, while k covers every vector.
+    const hasSubqueryScores = ({ doc, subqueryScores }) => subqueryScores?.length === 2
+      && (doc.id === 'three' ? subqueryScores[0] === null : subqueryScores[0] > 0)
+      && Number.isFinite(subqueryScores[1]) && subqueryScores[1] >= 0 && subqueryScores[1] <= 1;
+    assert.ok(baseline.docs.every(hasSubqueryScores));
     const prefix = success(await nativeQuery({ ...body, size: 1 }), 'fixed candidate budget');
     // Separate provider embedding calls need not return bit-identical retrieval scores.
     assert.deepEqual(prefix.docs.map(hit => hit.doc), baseline.docs.slice(0, 1).map(hit => hit.doc));
-    assert.ok(prefix.docs.every(hit => Number.isFinite(hit.score)));
+    assert.ok(prefix.docs.every(hit => Number.isFinite(hit.score) && hit.subqueryScores === undefined));
     const queryInputs = { knn: { field: 'vector', queryInputs: [{ type: 'text', value: 'How does serverless search work?' }], k: 30 } };
     for (const query of [signals[0], signals[1], queryInputs, ...['rrf', 'mm', 'l2'].map(method => ({ [method]: signals }))]) {
       assert.ok(success(await nativeQuery({ query, size: 3, consistentRead: true }), 'ordinary retrieval').docs.length > 0);
     }
     for (const explicitBudget of [false, true]) {
       const reranked = await rerankWithRetry({ size: 2, label: 'typesafe jev-1.13.0 Bayesian', query: async () =>
-        success(await nativeQuery({ query: body.query, size: 2, consistentRead: true, rerank: {
+        success(await nativeQuery({ query: body.query, size: 2, consistentRead: true, includeSubqueryScores: true, rerank: {
           provider: 'typesafe', model: 'jev-1.13.0', queryText: 'How does serverless search work?', fields: ['text'],
           onFailure: 'returnOriginal', ...(explicitBudget ? { candidateSize: 30 } : {}),
         } }), 'Bayesian rerank') });
@@ -377,7 +382,7 @@ test('explicit development-project CLI smoke with temporary collection cleanup',
       assert.equal(reranked.rerank.scoredCount, 3);
       assert.equal(reranked.docs.length, 2);
       assert.ok(reranked.docs.every(hit => Number.isFinite(hit.score) && hit.score >= 0 && hit.score <= 1
-        && Number.isFinite(hit.retrievalScore) && baseline.docs.some(original => isDeepStrictEqual(original.doc, hit.doc))));
+        && Number.isFinite(hit.retrievalScore) && hasSubqueryScores(hit) && baseline.docs.some(original => isDeepStrictEqual(original.doc, hit.doc))));
     }
     const nullRerank = success(await nativeQuery({ ...body, rerank: null }), 'null rerank');
     assert.deepEqual(nullRerank.docs.map(hit => hit.doc), baseline.docs.map(hit => hit.doc));
@@ -393,6 +398,7 @@ test('explicit development-project CLI smoke with temporary collection cleanup',
       { ...body, query: { bayesian: [{ bool: [{ occur: 'MUST', ...signals[0], boost: 1 }] }, signals[1]] } },
       ...['bayesian', 'rrf', 'mm', 'l2'].map(method => ({ ...body, query: { bayesian: [{ [method]: signals }, signals[1]] } })),
       { ...body, query: signals[0] },
+      { query: signals[0], size: 3, consistentRead: true, includeSubqueryScores: true },
     ];
     for (const [index, request] of invalid.entries()) {
       const rejected = await nativeQuery(request);
@@ -400,7 +406,7 @@ test('explicit development-project CLI smoke with temporary collection cleanup',
       assert.equal(rejected.result.error?.code, 'API_ERROR');
       assert.equal(rejected.result.error?.httpStatus, 400);
     }
-    progress(`Native embedding ${variant}: create/update, actual embeddings, ordinary and queryInputs retrieval, Bayesian budgets, default/explicit rerank and ${invalid.length} HTTP 400 rejections passed.`);
+    progress(`Native embedding ${variant}: create/update, actual embeddings, ordinary and queryInputs retrieval, Bayesian budgets, subquery scores with and without reranking, default/explicit rerank and ${invalid.length} HTTP 400 rejections passed.`);
   }
   t.diagnostic('Doctor, collection settings, all 49 analyzer preset metadata, id round trip, ordinary/bulk acceptance, committed query/fetch including the 1000 limits, facets, document listing, substring filters, branch/tag/alias lifecycle, partial update and deletes under consistent reads, native reranking default/null/custom/Cohere, OpenAI/legacy/Cohere native embeddings and CLI collection deletion passed. This is a bounded development sample, not a production readiness or search-quality guarantee.');
 });

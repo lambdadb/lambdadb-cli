@@ -33,7 +33,7 @@ writes with the read-back command as the next step, or numbered documents for
 collection's fields and names its three most common index types; `collections
 describe` lists every field. Each
 document keeps its full JSON, and its header carries the ID and the item's other
-fields, such as `score` and `retrievalScore`. Response fields such as `facets`,
+fields, such as `score`, `retrievalScore` and `subqueryScores`. Response fields such as `facets`,
 `rerank` and `maxScore` follow under their names. A list with more pages ends with
 the next command, including the connection options you passed and the
 `--page-token`, quoted for the shell where needed. A partial or unknown
@@ -229,6 +229,25 @@ Query `size`, dense `knn.k`, Bayesian `candidateSize` and `rerank.candidateSize`
 share a maximum of 1000. The CLI checks final `size` and the SDK checks
 `rerank.candidateSize`; the top-level Bayesian `candidateSize` and `knn.k` are
 forwarded unchanged for the server to validate.
+
+A query file with a top-level hybrid query (`rrf`, `bayesian`, `mm` or `l2`)
+takes `includeSubqueryScores: true` to [return subquery scores](https://docs.lambdadb.ai/guides/search/hybrid#return-subquery-scores):
+
+```json
+{"size":3,"candidateSize":30,"includeSubqueryScores":true,"query":{"bayesian":[
+  {"queryString":{"query":"text:serverless"}},
+  {"knn":{"field":"vector","queryText":"serverless search","k":30}}]}}
+```
+
+Each document then has `subqueryScores` beside `score`, for example
+`[2.39289,null]`: the score each subquery gave it before fusion, in request
+order. `null` means that the document is outside that subquery's candidates;
+`0` is a computed score. Subqueries score on different scales. JSON and human
+output keep the scores with reranking and in `docsUrl` downloads. `false`,
+`null` and omission return none. The server rejects `true` for any other query,
+and when a subquery gives a candidate a score that is not a finite number, which
+extreme boosts or stored sparse vector values can cause (HTTP 400, exit 3). A
+value that is not a boolean or `null` is an input error (exit 2).
 
 ### Native reranking
 
@@ -501,9 +520,9 @@ page, not the collection.
 
 These examples require the named ref to exist. Query files use the SDK/API
 request body, with optional `query`, `facets`, `size`, `sort`, `fields`,
-`partitionFilter`, `consistentRead`, `includeVectors`, `rerank` and Bayesian
-`candidateSize`. `--consistent-read` sets `consistentRead: true` and is rejected
-when the file sets it to `false`; a consistent read needs `branch:NAME` or an
+`partitionFilter`, `consistentRead`, `includeVectors`, `rerank`,
+`includeSubqueryScores` and Bayesian `candidateSize`. `--consistent-read` sets
+`consistentRead: true` and is rejected when the file sets it to `false`; a consistent read needs `branch:NAME` or an
 alias that targets a branch, and `tag:NAME` is rejected before any request.
 The query DSL is forwarded
 to the API, not reimplemented in the CLI. Unknown top-level fields are rejected.
@@ -546,7 +565,7 @@ indexes, partial updates, segment merges and old Tags do not gain support from
 this SDK update. If migration is needed, deliberately create a new Collection and
 reinsert the source data; the CLI performs no automatic migration.
 
-This source pins SDK 0.16.0. Existing CLI installations keep their packaged SDK
+This source pins SDK 0.17.0. Existing CLI installations keep their packaged SDK
 until a new CLI version is published and installed.
 
 ## Output, deadlines and exit codes
