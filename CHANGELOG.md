@@ -2,10 +2,33 @@
 
 ## [Unreleased]
 
+### Added
+
+- Query files take `includeSubqueryScores: true` with a top-level hybrid query
+  (`rrf`, `bayesian`, `mm` or `l2`), and each returned document then has
+  `subqueryScores`: the score of each subquery before fusion, in request order.
+  `null` means that the document is outside that subquery's candidates; `0` is a
+  computed score. JSON and human output keep the scores with reranking and in
+  results downloaded through `docsUrl`. Before, the SDK rejected the option, so
+  the CLI failed with `INPUT_ERROR` (exit 2) before any request. The server
+  rejects `true` for other queries (HTTP 400, exit 3); queries without the option
+  are unchanged.
+
+### Changed
+
+- `query` help, docs and the bundled skill cover subquery scores, and the
+  skill's hybrid search route names the option.
+
 ### Maintenance
 
 - Update the Homebrew formula to verified stable 0.7.0 and its release-commit
   lockfile.
+- Pin `@functional-systems/lambdadb` 0.17.0 (API contract 1.3.0 at docs commit
+  `0feec1bab1c86c4a895f08bc92748a3053d91937`), which carries the option and the
+  result field.
+- `lambdadb mcp` launches MCP 0.9.0 (LambdaDB SDK 0.17.0).
+- The live smoke reads subquery scores from Bayesian queries with and without
+  reranking and checks the HTTP 400 for a query that is not hybrid.
 
 ## [0.7.0] - 2026-12-02
 

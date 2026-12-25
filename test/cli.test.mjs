@@ -1038,6 +1038,9 @@ test('Bayesian JSON mapping preserves budgets, nulls, defaults, Boolean signals 
     { query, size: 3, rerank: { ...bayesianRerank, candidateSize: 30 } },
     { query, size: null, rerank: { ...bayesianRerank, candidateSize: null } },
     { query: { bayesian: [{ bool: [{ occur: 'MUST', ...bayesianSignals[0] }] }, bayesianSignals[1]] }, size: 2, candidateSize: 30 },
+    ...[true, false, null].map(includeSubqueryScores => ({ query, candidateSize: 30, includeSubqueryScores })),
+    { query, size: 3, rerank: bayesianRerank, includeSubqueryScores: true },
+    ...['rrf', 'mm', 'l2'].map(method => ({ query: { [method]: bayesianSignals }, includeSubqueryScores: true })),
   ];
   for (const [i, body] of bodies.entries()) {
     const ref = { kind: ['branch', 'tag', 'alias'][i % 3], name: 'selected' };
@@ -1051,6 +1054,7 @@ test('Bayesian JSON mapping preserves budgets, nulls, defaults, Boolean signals 
   const help = await f.run(['query', '--help']);
   assert.match(help.stdout, /exactly two unboosted subqueries/);
   assert.match(help.stdout, /query-bayesian-rerank.json/);
+  assert.match(help.stdout, /includeSubqueryScores:true adds subqueryScores to each document/);
 });
 
 test('Bayesian semantic rejections stay server API errors; free-form DSL is never rewritten', async t => {
@@ -1065,6 +1069,7 @@ test('Bayesian semantic rejections stay server API errors; free-form DSL is neve
     { query: { bayesian: [{ bool: [{ occur: 'MUST', bool: [{ occur: 'SHOULD', ...bayesianSignals[0], boost: 1 }] }] }, bayesianSignals[1]] }, candidateSize: 30 },
     ...['bayesian', 'rrf', 'mm', 'l2'].map(method => ({ query: { bayesian: [{ [method]: bayesianSignals }, bayesianSignals[1]] }, candidateSize: 30 })),
     { query: bayesianSignals[0], candidateSize: 30 },
+    { query: bayesianSignals[0], includeSubqueryScores: true }, { includeSubqueryScores: true },
     { query: { futureQuery: { arbitrary: ['preserve', 1] } } },
   ];
   for (const body of bodies) {
@@ -1084,6 +1089,7 @@ test('Bayesian local type, ref and file errors retain input precedence and make 
     { query, candidateSize: '30' }, { query, candidateSize: 1.5 }, { query, candidateSize: null },
     { query, size: 1001, candidateSize: 1000 }, { query, size: 2, rerank: { ...bayesianRerank, candidateSize: 1 } },
     { query, size: 0, candidateSize: 30 }, { query, consistentRead: true, candidateSize: 30 },
+    ...['true', 1, [true]].map(includeSubqueryScores => ({ query, candidateSize: 30, includeSubqueryScores })),
     { query, ref: { kind: 'branch', name: 'main' }, candidateSize: 30 },
     { query, ref: { kind: 'tag', name: 'release', extra: true }, candidateSize: 30 },
     '{invalid', [],
@@ -1196,8 +1202,8 @@ test('collection update preserves definite rejection versus uncertain write outc
   }
 });
 
-test('Bayesian rerank retains complete documents and metadata in inline/downloaded JSON and human output', async t => {
-  const docs = [{ collection: 'demo-docs', score: 0.9, retrievalScore: 0.72,
+test('Bayesian rerank retains complete documents, subquery scores and metadata in inline/downloaded JSON and human output', async t => {
+  const docs = [{ collection: 'demo-docs', score: 0.9, retrievalScore: 0.72, subqueryScores: [0, null],
     doc: { id: 'one', text: 'serverless', vector: [1, 0], nested: { arbitrary: ['kept'] } } }];
   const rerank = { status: 'applied', provider: 'typesafe', model: 'jev-1.13.0', candidateCount: 2, scoredCount: 2, took: 3 };
   for (const offload of [false, true]) {

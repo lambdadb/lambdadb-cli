@@ -745,6 +745,7 @@ program.command('query')
   .requiredOption('--file <path>', 'JSON request body; omit query for match-all, use size:0 with facets for counts only; optional rerank (typesafe or cohere) is per query')
   .option('--consistent-read', consistentReadHelp)
   .addHelpText('after', '\nBayesian: exactly two unboosted subqueries, including Boolean descendants; no nested fusion.\nWithout rerank, set candidateSize with 1 <= size <= candidateSize <= 1000.\nWith rerank, omit top-level candidateSize and use rerank.candidateSize (server default preserved).\n  lambdadb query --collection native-docs --ref branch:main --file examples/query-bayesian.json --json\n  lambdadb query --collection native-docs --ref branch:main --file examples/query-bayesian-rerank.json --json')
+  .addHelpText('after', '\nHybrid (rrf, bayesian, mm, l2): includeSubqueryScores:true adds subqueryScores to each document, one score per subquery in request order; null is outside that subquery\'s candidates, 0 is a computed score.')
   .addHelpText('after', '\nExamples:\n  lambdadb query --collection demo-docs --ref branch:main --file examples/query.json --json\n  lambdadb query --collection demo-docs --ref branch:main --file examples/query-facets-only.json --json\n  lambdadb query --collection demo-docs --ref branch:main --file examples/query-with-facets.json --json\n  lambdadb query --collection demo-docs --ref branch:main --file examples/query-rerank.json --json')
   .action(async (opts, cmd: Command) => {
     const ref = parseRef(opts.ref);

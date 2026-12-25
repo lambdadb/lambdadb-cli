@@ -136,6 +136,39 @@ Feature descriptions use native embedding and native reranking. The legacy
 `managedEmbedding` wire field and existing CLI behavior remain unchanged.
 The versioned contracts above retain their original source paths.
 
+## SDK 0.17.0 contract update (2026-12-25)
+
+The runtime and lockfile pin stable `@functional-systems/lambdadb@0.17.0`
+(integrity `sha512-1qjPuCJWLsoe3F78rq1TUSqIFUv3eZ2Kb6T1SLas7GLj0eY5IO+3bAbv5v+a+tu0ML+gGL10L6EpIvg/VwwVpQ==`),
+reviewed through its [changelog](https://github.com/lambdadb/lambdadb-typescript-client/blob/v0.17.0/CHANGELOG.md)
+and the source diff from 0.16.0, which, apart from version metadata, changes only
+`src/models/operations/querycollection.ts` and the contract pin in
+`src/versioning.ts`. The SDK aligns with the public contract
+`reference/api/openapi.json` (`info.version` 1.3.0) in lambdadb/docs at commit
+`0feec1bab1c86c4a895f08bc92748a3053d91937` (SHA-256
+`c3eac831b42bd6c82025145322c6cd3d8a3bf203ef5cbd2b5ca5445358fd9790`), synced from
+lambdadb/lambdadb `328491388618b8635c2abe5f2dadba67ecf45cbe`, and the customer
+guide `guides/search/hybrid.mdx` at the same commit.
+
+- `includeSubqueryScores` (boolean or null) travels in the query file like the
+  other request options; there is no command flag. SDK 0.16.0 rejected the key
+  in its strict request schema, so the CLI failed with exit 2 before any
+  request. `true`, `false` and `null` are now forwarded as given and an omitted
+  option stays omitted. Another type fails the SDK serializer before HTTP
+  (exit 2, the existing query-file message).
+- The server owns the remaining rules, as it does for Bayesian semantics: `true`
+  needs a top-level `rrf`, `bayesian`, `mm` or `l2` query, and every subquery
+  score must be finite. Both surface as API errors (HTTP 400, exit 3).
+- `subqueryScores` (array of number or null) is a sibling of `score` in each
+  result. JSON output returns it unchanged, including `null` (outside that
+  subquery's candidates) and `0` (a computed score), inline and through
+  `docsUrl`, with and without reranking. Human output already prints every
+  field beside `doc` in the document header, so the scores appear there after
+  `score` without a code change.
+
+The MCP mode launches its separately pinned package, MCP 0.9.0 on the same SDK
+0.17.0 and contract.
+
 ## SDK 0.16.0 contract update (2026-12-02)
 
 The runtime and lockfile pin stable `@functional-systems/lambdadb@0.16.0`

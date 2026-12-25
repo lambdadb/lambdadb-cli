@@ -85,7 +85,7 @@ retrying it unchanged.
 | Combine or filter clauses with `bool` and `occur` | https://docs.lambdadb.ai/guides/search/boolean.md |
 | Dense vector `knn`: `queryText` or `queryVector`, `k`, pre-filter | https://docs.lambdadb.ai/guides/search/vector.md |
 | `sparseVector` term-weight queries | https://docs.lambdadb.ai/guides/search/sparse-vector.md |
-| Hybrid fusion (`rrf`, `mm`, `l2`, `bayesian`) and candidate budgets | https://docs.lambdadb.ai/guides/search/hybrid.md |
+| Hybrid fusion (`rrf`, `mm`, `l2`, `bayesian`), candidate budgets and each subquery's score before fusion (`includeSubqueryScores`) | https://docs.lambdadb.ai/guides/search/hybrid.md |
 | Native reranking (`rerank`), final scores and fallbacks | https://docs.lambdadb.ai/guides/search/native-reranking.md |
 | Sorting | https://docs.lambdadb.ai/guides/search/sort.md |
 | Keyword facets and `size: 0` counts | https://docs.lambdadb.ai/guides/search/facets.md |

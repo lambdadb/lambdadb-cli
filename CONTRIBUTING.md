@@ -194,9 +194,10 @@ It creates three additional temporary Collections for OpenAI native
 embedding-only, OpenAI legacy true and Cohere ordered-`sources` inputs. It
 exercises actual CLI create/update, normalized metadata, document/query
 embedding generation, ordinary and `knn.queryInputs` retrieval,
-Bayesian candidate budgets, default/explicit rerank budgets, null rerank and
-server-side rejection of invalid Bayesian requests. All four Collections are
-cleaned up with subsequent HTTP 404 verification.
+Bayesian candidate budgets, subquery scores with and without reranking,
+default/explicit rerank budgets, null rerank and server-side rejection of
+invalid Bayesian requests and of subquery scores without a hybrid query. All
+four Collections are cleaned up with subsequent HTTP 404 verification.
 
 Request timeouts and polling sleeps are capped to the remaining budget, and
 responses at or after the deadline cannot pass. Process termination
