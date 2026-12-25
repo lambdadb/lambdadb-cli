@@ -1,16 +1,16 @@
 class LambdadbCli < Formula
   desc "Project-scoped LambdaDB command-line tools"
   homepage "https://github.com/lambdadb/lambdadb-cli"
-  url "https://registry.npmjs.org/@functional-systems/lambdadb-cli/-/lambdadb-cli-0.7.0.tgz"
-  sha256 "3ed2e1b2ad4fe57c8393fafd96c2b0b293be755a0d89062e6c67777b87966390"
+  url "https://registry.npmjs.org/@functional-systems/lambdadb-cli/-/lambdadb-cli-0.8.0.tgz"
+  sha256 "39d414f18a174b905462538b96c3bc2cc71706b8a4568116ada7eb775886ec45"
   license "Apache-2.0"
 
   # Match the LTS major exercised by CLI CI without changing the user's Node installation.
   depends_on "node@24"
 
   resource "package-lock" do
-    url "https://raw.githubusercontent.com/lambdadb/lambdadb-cli/71672f20918bceaa3d2b2f0afc86beeaead68e47/package-lock.json"
-    sha256 "9e5002f8a7a7fa8cc2ec487e654f2d8784242fe684ff8e03f89e6cc006260543"
+    url "https://raw.githubusercontent.com/lambdadb/lambdadb-cli/c98aa18d2df6a54fa60486102460eef7c3b8da74/package-lock.json"
+    sha256 "589f0da5a9e52734ec855c1df99531d132c369b6f72ee505d68bd07d51e73414"
   end
 
   def install
